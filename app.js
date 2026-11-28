@@ -86,7 +86,7 @@ const GROUPS = [
   ["Canada", "Canada"],
   ["Intl", "International"],
 ];
-const STATUSES = ["Not started", "In progress", "Essays done", "Pending approval", "Submitted", "Accepted", "Waitlisted", "Deferred", "Rejected"];
+const STATUSES = ["Not started", "In progress", "Essays done", "Pending approval", "Waiting for ED", "Submitted", "Accepted", "Waitlisted", "Deferred", "Rejected"];
 const DECISIONS = ["Accepted", "Waitlisted", "Deferred", "Rejected"];
 const OUTCOME_TEXT = { Accepted: "accepted 🎉", Waitlisted: "waitlisted", Deferred: "deferred", Rejected: "rejected" };
 
@@ -339,7 +339,9 @@ function totals() {
 const $ = id => document.getElementById(id);
 const schoolsEl = $("schools");
 
-function isSubmitted(x) { return x.status === "Submitted" || DECISIONS.includes(x.status); }
+// Waiting for ED counts as "handled" for progress (bar/counter/hide-submitted),
+// even though the row still warns that the application itself isn't in yet.
+function isSubmitted(x) { return x.status === "Submitted" || x.status === "Waiting for ED" || DECISIONS.includes(x.status); }
 function prog(x) { return x.essays.length ? Math.round(x.essays.filter(e => e.done).length / x.essays.length * 100) : (isSubmitted(x) ? 100 : 0); }
 function autoStatus(x) {
   if (isSubmitted(x) || x.status === "Pending approval") return;
@@ -426,18 +428,19 @@ function render() {
 function schoolEl(x) {
   const left = daysLeft(x.deadline);
   const submitted = x.status === "Submitted";
+  const waitingED = x.status === "Waiting for ED";
   const pending = x.status === "Pending approval";
   const outcomeCls = { Accepted: " accepted", Waitlisted: " waitlisted", Deferred: " deferred", Rejected: " rejected" }[x.status] || "";
   const done = x.essays.filter(e => e.done).length;
   const wrap = document.createElement("div");
-  wrap.className = "school" + (isOpen(x) ? " open" : "") + (submitted ? " done" : pending ? " pending" : outcomeCls);
+  wrap.className = "school" + (isOpen(x) ? " open" : "") + (submitted ? " done" : waitingED ? " waiting-ed" : pending ? " pending" : outcomeCls);
 
   const head = document.createElement("button");
   head.className = "school-head";
   head.setAttribute("aria-expanded", isOpen(x) ? "true" : "false");
   const meta = document.createElement("span");
   meta.className = "school-meta" + (!isSubmitted(x) && left < 0 ? " late" : "");
-  meta.textContent = fmt(x.deadline) + " · " + done + "/" + x.essays.length + " · " + (OUTCOME_TEXT[x.status] || leftText(left, submitted)) + (x.offerDate ? " · offer " + fmt(x.offerDate) : "");
+  meta.textContent = fmt(x.deadline) + " · " + done + "/" + x.essays.length + " · " + (OUTCOME_TEXT[x.status] || (waitingED ? "waiting for ED" : leftText(left, submitted))) + (x.offerDate ? " · offer " + fmt(x.offerDate) : "");
   head.innerHTML = '<span class="chev">›</span>';
   const nm = document.createElement("span");
   nm.className = "school-name";
@@ -449,6 +452,13 @@ function schoolEl(x) {
   const tagsSlot = document.createElement("span");
   tagsSlot.className = "school-tags";
   head.appendChild(tagsSlot);
+  if (waitingED) {
+    const warn = document.createElement("span");
+    warn.className = "school-warn";
+    warn.textContent = "⚠ have not submitted yet!";
+    warn.title = "Waiting for ED — the application has not been submitted";
+    head.appendChild(warn);
+  }
   head.appendChild(meta);
   // Keeps the collapsed row in step with edits made in the panel, without a
   // full re-render (which would steal focus mid-typing).
