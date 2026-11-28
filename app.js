@@ -363,7 +363,11 @@ function render() {
   const ep = eT ? Math.round(eD / eT * 100) : 0;
   $("progBar").style.width = ep + "%";
   $("progPct").textContent = ep + "%";
-  $("progText").textContent = eD + "/" + eT + " essays · " + sD + "/" + sT + " submitted";
+  $("progText").textContent = "Essays · " + eD + "/" + eT;
+  const sp = sT ? Math.round(sD / sT * 100) : 0;
+  $("schoolBar").style.width = sp + "%";
+  $("schoolPct").textContent = sp + "%";
+  $("schoolText").textContent = "Schools · " + sD + "/" + sT + " finished";
   $("todayLine").textContent =
     new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }) +
     " · " + sT + " schools";
