@@ -72,6 +72,7 @@ function buildSeed() {
     s("TMU", "Canada", "2027-01-15", ["OUAC + program supp (if req'd)"]),
     s("Western", "Canada", "2027-01-15", ["OUAC + supp (Ivey AEO essays x3)"]),
     s("York", "Canada", "2027-01-15", ["OUAC application"]),
+    s("Guelph", "Canada", "2026-12-18", ["OUAC application + student profile (if req'd)"]),
     s("UBC", "Canada", "2027-12-01", ["Personal profile (4 x 200w)", "Activities + references"]),
     s("McGill", "Canada", "2027-01-15", ["Minerva app + personal statement (if req'd)"]),
     // Intl (1)
@@ -179,7 +180,7 @@ if (!state || !state.schools) {
 // Schools added to the seed after the first version shipped. Applied to saved
 // and synced copies alike, so an existing list picks them up once.
 function addNewSeedSchools(st) {
-  const later = ["UC San Diego", "UC Santa Barbara", "UC Irvine", "UC Davis", "UC Santa Cruz", "UC Riverside", "Princeton"];
+  const later = ["UC San Diego", "UC Santa Barbara", "UC Irvine", "UC Davis", "UC Santa Cruz", "UC Riverside", "Princeton", "Guelph"];
   const fresh = buildSeed();
   let added = false;
   later.forEach(n => {
