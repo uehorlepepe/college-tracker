@@ -104,6 +104,7 @@ function normalize(st) {
   });
   if (!Array.isArray(st.open)) st.open = [];
   if (typeof st.deadlinePlan !== "number") st.deadlinePlan = 0;
+  if (!["deadline", "progress", "name", "custom"].includes(st.sort)) st.sort = "deadline";
   // Names you deleted, so a seed school you remove is not added back on reload.
   if (!Array.isArray(st.removed)) st.removed = [];
   st.removed = st.removed
@@ -383,7 +384,9 @@ function render() {
       (pending[1] ? " · Then: <strong>" + esc(pending[1].ref.name) + "</strong> (" + leftText(pending[1].left, false) + ")" : "")
     : "All submitted.";
 
-  const qv = $("q").value.trim().toLowerCase(), fc = $("fCat").value, fs = $("fStatus").value, so = $("fSort").value;
+  const qv = $("q").value.trim().toLowerCase(), fc = $("fCat").value, fs = $("fStatus").value;
+  if (state.sort) $("fSort").value = state.sort;
+  const so = state.sort || "deadline";
   const hide = $("hideDone").checked;
   let match = [...state.schools];
   if (qv) match = match.filter(x => x.name.toLowerCase().includes(qv) || x.essays.some(e => e.title.toLowerCase().includes(qv)));
@@ -421,13 +424,91 @@ function render() {
     if (fc && fc !== cat) return;
     let group = match.filter(x => x.cat === cat);
     if (!group.length) return;
-    group.sort((a, b) => so === "name" ? a.name.localeCompare(b.name) : so === "progress" ? (prog(a) - prog(b)) : (a.deadline.localeCompare(b.deadline)));
+    if (so !== "custom") group.sort((a, b) => so === "name" ? a.name.localeCompare(b.name) : so === "progress" ? (prog(a) - prog(b)) : (a.deadline.localeCompare(b.deadline)));
     const g = document.createElement("div");
     g.className = "group";
     g.textContent = label + " (" + group.length + ")";
     schoolsEl.appendChild(g);
     group.forEach(x => schoolsEl.appendChild(schoolEl(x)));
   });
+}
+
+// Manual reordering: only in the "Custom (drag)" sort. A school stays inside
+// its region group, and schools hidden by a filter keep their old slots.
+function commitDomOrder() {
+  const cats = new Set();
+  schoolsEl.querySelectorAll(".school").forEach(el => cats.add(el.dataset.cat));
+  cats.forEach(cat => {
+    const ordered = [...schoolsEl.querySelectorAll('.school[data-cat="' + cat + '"]')]
+      .map(el => state.schools.find(y => y.id === el.dataset.id))
+      .filter(Boolean);
+    if (ordered.length < 2) return;
+    const ids = new Set(ordered.map(y => y.id));
+    let i = 0;
+    state.schools = state.schools.map(y => (y.cat === cat && ids.has(y.id)) ? ordered[i++] : y);
+  });
+  save();
+}
+
+function moveSchool(x, dir) {
+  const sibs = state.schools.filter(y => y.cat === x.cat);
+  const to = sibs.indexOf(x) + dir;
+  if (to < 0 || to >= sibs.length) return;
+  const other = sibs[to];
+  const i = state.schools.indexOf(x), j = state.schools.indexOf(other);
+  if (i < 0 || j < 0) return;
+  [state.schools[i], state.schools[j]] = [state.schools[j], state.schools[i]];
+  render();
+  const again = schoolsEl.querySelector('.school[data-id="' + x.id + '"] .drag-handle');
+  if (again) again.focus();
+}
+
+function dragHandle(x, wrap) {
+  const h = document.createElement("span");
+  h.className = "drag-handle";
+  h.textContent = "⠿";
+  h.setAttribute("role", "button");
+  h.tabIndex = 0;
+  h.title = "Drag to reorder";
+  h.setAttribute("aria-label", "Reorder " + x.name);
+  h.addEventListener("click", ev => ev.stopPropagation());
+  h.addEventListener("keydown", ev => {
+    if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    moveSchool(x, ev.key === "ArrowUp" ? -1 : 1);
+  });
+  h.addEventListener("pointerdown", ev => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const startY = ev.clientY;
+    let active = false;
+    wrap.classList.add("dragging");
+    document.body.classList.add("dragging-school");
+    const onMove = e => {
+      if (!active && Math.abs(e.clientY - startY) < 4) return;
+      active = true;
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      const target = under && under.closest(".school");
+      if (!target || target === wrap || target.dataset.cat !== wrap.dataset.cat) return;
+      const r = target.getBoundingClientRect();
+      const before = e.clientY < r.top + r.height / 2;
+      target.parentNode.insertBefore(wrap, before ? target : target.nextSibling);
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      wrap.classList.remove("dragging");
+      document.body.classList.remove("dragging-school");
+      if (active) commitDomOrder();
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  });
+  return h;
 }
 
 function schoolEl(x) {
@@ -439,6 +520,8 @@ function schoolEl(x) {
   const done = x.essays.filter(e => e.done).length;
   const wrap = document.createElement("div");
   wrap.className = "school" + (isOpen(x) ? " open" : "") + (submitted ? " done" : waitingED ? " waiting-ed" : pending ? " pending" : outcomeCls);
+  wrap.dataset.id = x.id;
+  wrap.dataset.cat = x.cat;
 
   const head = document.createElement("button");
   head.className = "school-head";
@@ -447,6 +530,7 @@ function schoolEl(x) {
   meta.className = "school-meta" + (!isSubmitted(x) && left < 0 ? " late" : "");
   meta.textContent = fmt(x.deadline) + " · " + done + "/" + x.essays.length + " · " + (OUTCOME_TEXT[x.status] || (waitingED ? "waiting for ED" : leftText(left, submitted))) + (x.offerDate ? " · offer " + fmt(x.offerDate) : "");
   head.innerHTML = '<span class="chev">›</span>';
+  if (state.sort === "custom") head.appendChild(dragHandle(x, wrap));
   const nm = document.createElement("span");
   nm.className = "school-name";
   nm.textContent = x.name;
@@ -742,7 +826,8 @@ function fireConfetti(count = 160) {
   if (!confettiRAF) confettiRAF = requestAnimationFrame(confettiLoop);
 }
 
-["q", "fCat", "fStatus", "fSort", "hideDone"].forEach(id => $(id).addEventListener("input", render));
+["q", "fCat", "fStatus", "hideDone"].forEach(id => $(id).addEventListener("input", render));
+$("fSort").addEventListener("change", () => { state.sort = $("fSort").value; render(); });
 $("confettiBtn").onclick = () => fireConfetti();
 $("exportBtn").onclick = () => {
   const b = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
