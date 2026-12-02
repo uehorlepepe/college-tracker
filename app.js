@@ -110,7 +110,9 @@ function normalize(st) {
       .map(p => ({
         id: typeof p.id === "string" && p.id ? p.id : uid(),
         name: typeof p.name === "string" ? p.name : "",
-        status: PROGRAM_STATUSES.includes(p.status) ? p.status : "Not applied"
+        status: PROGRAM_STATUSES.includes(p.status) ? p.status : "Not applied",
+        coop: p.coop === true || p.coop === "Yes",
+        honours: p.honours === true || p.honours === "Yes"
       }));
   });
   if (!Array.isArray(st.open)) st.open = [];
@@ -556,7 +558,24 @@ function programRow(x, p, syncHead) {
   del.textContent = "×";
   del.title = "Remove major";
   del.onclick = () => { x.programs = x.programs.filter(y => y.id !== p.id); render(); };
+  const toggle = (key, label) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "prog-tag" + (p[key] ? " on" : "");
+    b.textContent = label;
+    b.setAttribute("aria-pressed", p[key] ? "true" : "false");
+    b.title = "Toggle " + label + " for this major";
+    b.onclick = () => {
+      p[key] = !p[key];
+      b.classList.toggle("on", p[key]);
+      b.setAttribute("aria-pressed", p[key] ? "true" : "false");
+      save();
+    };
+    return b;
+  };
   row.appendChild(name);
+  row.appendChild(toggle("coop", "Co-op"));
+  row.appendChild(toggle("honours", "Honours"));
   row.appendChild(st);
   row.appendChild(del);
   return row;
@@ -734,7 +753,7 @@ function schoolEl(x) {
     const addProgram = () => {
       const v = pIn.value.trim();
       if (!v) return;
-      (x.programs = x.programs || []).push({ id: uid(), name: v, status: "Not applied" });
+      (x.programs = x.programs || []).push({ id: uid(), name: v, status: "Not applied", coop: false, honours: false });
       render();
     };
     pBtn.onclick = addProgram;
@@ -941,7 +960,7 @@ $("fileIn").onchange = () => {
 };
 $("csvBtn").onclick = () => {
   const rows = [["School", "Region", "Deadline", "Status", "Offer received", "Major", "Majors", "Co-op", "Honours", "Essays total", "Essays done", "Progress %"]];
-  state.schools.forEach(x => rows.push([x.name, x.cat, x.deadline, x.status, x.offerDate || "", x.major || "", (x.programs || []).map(p => p.name + " (" + p.status + ")").join("; "), x.coop || "", x.honours || "", x.essays.length, x.essays.filter(e => e.done).length, prog(x)]));
+  state.schools.forEach(x => rows.push([x.name, x.cat, x.deadline, x.status, x.offerDate || "", x.major || "", (x.programs || []).map(p => p.name + (p.coop ? " [Co-op]" : "") + (p.honours ? " [Honours]" : "") + " (" + p.status + ")").join("; "), x.coop || "", x.honours || "", x.essays.length, x.essays.filter(e => e.done).length, prog(x)]));
   const csv = rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
