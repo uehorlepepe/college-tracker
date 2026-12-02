@@ -526,16 +526,18 @@ function hasMultiMajors(x) { return MULTI_MAJOR_SCHOOLS.includes(x.name); }
 
 function programRow(x, p, syncHead) {
   const row = document.createElement("div");
-  row.className = "program";
-  const name = document.createElement("input");
-  name.type = "text";
-  name.value = p.name;
-  name.placeholder = "Program name";
-  name.setAttribute("aria-label", "Program name for " + x.name);
-  name.oninput = () => { p.name = name.value; syncHead(); save(); };
+  row.className = "program" + (p.status === "Accepted" ? " accepted" : "");
+  const name = document.createElement("span");
+  name.className = "program-name";
+  name.textContent = p.name || "Untitled major";
+  name.title = "Double-click to rename";
+  name.ondblclick = () => {
+    const v = prompt("Edit major:", p.name);
+    if (v && v.trim()) { p.name = v.trim(); render(); }
+  };
   const st = document.createElement("select");
-  st.title = "Program status";
-  st.setAttribute("aria-label", "Status for " + (p.name || "program"));
+  st.title = "Major status";
+  st.setAttribute("aria-label", "Status for " + (p.name || "major"));
   PROGRAM_STATUSES.forEach(o => {
     const op = document.createElement("option");
     op.textContent = o;
@@ -544,6 +546,7 @@ function programRow(x, p, syncHead) {
   });
   st.onchange = () => {
     p.status = st.value;
+    row.classList.toggle("accepted", p.status === "Accepted");
     if (p.status === "Accepted") fireConfetti();
     syncHead();
     save();
@@ -551,7 +554,7 @@ function programRow(x, p, syncHead) {
   const del = document.createElement("button");
   del.className = "x";
   del.textContent = "×";
-  del.title = "Remove program";
+  del.title = "Remove major";
   del.onclick = () => { x.programs = x.programs.filter(y => y.id !== p.id); render(); };
   row.appendChild(name);
   row.appendChild(st);
@@ -601,13 +604,20 @@ function schoolEl(x) {
   // full re-render (which would steal focus mid-typing).
   const syncHead = () => {
     majorSlot.textContent = "";
-    if (x.major) {
+    const majors = [];
+    if (x.major) majors.push({ name: x.major, accepted: false });
+    (x.programs || []).forEach(p => {
+      if (p.status !== "Accepted" || !p.name) return;
+      if (majors.some(m => m.name.toLowerCase() === p.name.toLowerCase())) return;
+      majors.push({ name: p.name, accepted: true });
+    });
+    majors.forEach(m => {
       const mj = document.createElement("span");
-      mj.className = "school-major";
-      mj.textContent = x.major;
-      mj.title = "Major: " + x.major;
+      mj.className = "school-major" + (m.accepted ? " accepted-major" : "");
+      mj.textContent = m.name;
+      mj.title = (m.accepted ? "Accepted major: " : "Major: ") + m.name;
       majorSlot.appendChild(mj);
-    }
+    });
     tagsSlot.textContent = "";
     // Only a "Yes" gets a badge; "No" (or unset) shows nothing at all.
     [["coop", "Co-op"], ["honours", "Honours"]].forEach(([key, label]) => {
@@ -615,15 +625,6 @@ function schoolEl(x) {
       const tag = document.createElement("span");
       tag.className = "school-tag on";
       tag.textContent = label;
-      tagsSlot.appendChild(tag);
-    });
-    // Accepted program choices get their own badge next to the school name.
-    (x.programs || []).forEach(p => {
-      if (p.status !== "Accepted" || !p.name) return;
-      const tag = document.createElement("span");
-      tag.className = "school-tag accepted-program";
-      tag.textContent = p.name;
-      tag.title = "Accepted: " + p.name;
       tagsSlot.appendChild(tag);
     });
   };
@@ -719,14 +720,14 @@ function schoolEl(x) {
     pWrap.className = "programs";
     const pTitle = document.createElement("div");
     pTitle.className = "programs-title";
-    pTitle.textContent = "Program choices";
+    pTitle.textContent = "Majors";
     pWrap.appendChild(pTitle);
     (x.programs || []).forEach(p => pWrap.appendChild(programRow(x, p, syncHead)));
     const pAdd = document.createElement("div");
     pAdd.className = "addrow";
     const pIn = document.createElement("input");
-    pIn.placeholder = "Add program (e.g. Mechanical Engineering)";
-    pIn.setAttribute("aria-label", "Add program to " + x.name);
+    pIn.placeholder = "Add major (e.g. Mechanical Engineering)";
+    pIn.setAttribute("aria-label", "Add major to " + x.name);
     const pBtn = document.createElement("button");
     pBtn.className = "link";
     pBtn.textContent = "Add";
@@ -939,7 +940,7 @@ $("fileIn").onchange = () => {
   r.readAsText(f);
 };
 $("csvBtn").onclick = () => {
-  const rows = [["School", "Region", "Deadline", "Status", "Offer received", "Major", "Programs", "Co-op", "Honours", "Essays total", "Essays done", "Progress %"]];
+  const rows = [["School", "Region", "Deadline", "Status", "Offer received", "Major", "Majors", "Co-op", "Honours", "Essays total", "Essays done", "Progress %"]];
   state.schools.forEach(x => rows.push([x.name, x.cat, x.deadline, x.status, x.offerDate || "", x.major || "", (x.programs || []).map(p => p.name + " (" + p.status + ")").join("; "), x.coop || "", x.honours || "", x.essays.length, x.essays.filter(e => e.done).length, prog(x)]));
   const csv = rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\n");
   const a = document.createElement("a");
