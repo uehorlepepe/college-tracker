@@ -94,6 +94,20 @@ const PROGRAM_STATUSES = ["Not applied", "Applied", "Accepted", "Waitlisted", "D
 const MULTI_MAJOR_SCHOOLS = ["UofT", "Waterloo", "McMaster"];
 const OUTCOME_TEXT = { Accepted: "accepted 🎉", Waitlisted: "waitlisted", Deferred: "deferred", Rejected: "rejected" };
 
+// A major marked Accepted means the school itself has an offer, so the card
+// gets the same accepted treatment as a school you marked Accepted by hand.
+function syncSchoolFromPrograms(x) {
+  const accepted = (x.programs || []).filter(p => p && p.status === "Accepted");
+  if (!accepted.length) return false;
+  let changed = false;
+  if (x.status !== "Accepted") { x.status = "Accepted"; changed = true; }
+  const coop = accepted.some(p => p.coop) ? "Yes" : "";
+  const honours = accepted.some(p => p.honours) ? "Yes" : "";
+  if (x.coop !== coop) { x.coop = coop; changed = true; }
+  if (x.honours !== honours) { x.honours = honours; changed = true; }
+  return changed;
+}
+
 function normalize(st) {
   st.schools.forEach(x => {
     if (x.status === "Submitted ✓") x.status = "Submitted";
@@ -114,6 +128,7 @@ function normalize(st) {
         coop: p.coop === true || p.coop === "Yes",
         honours: p.honours === true || p.honours === "Yes"
       }));
+    syncSchoolFromPrograms(x);
   });
   if (!Array.isArray(st.open)) st.open = [];
   if (typeof st.deadlinePlan !== "number") st.deadlinePlan = 0;
@@ -548,10 +563,9 @@ function programRow(x, p, syncHead) {
   });
   st.onchange = () => {
     p.status = st.value;
-    row.classList.toggle("accepted", p.status === "Accepted");
     if (p.status === "Accepted") fireConfetti();
-    syncHead();
-    save();
+    syncSchoolFromPrograms(x);
+    render();
   };
   const del = document.createElement("button");
   del.className = "x";
@@ -567,9 +581,8 @@ function programRow(x, p, syncHead) {
     b.title = "Toggle " + label + " for this major";
     b.onclick = () => {
       p[key] = !p[key];
-      b.classList.toggle("on", p[key]);
-      b.setAttribute("aria-pressed", p[key] ? "true" : "false");
-      save();
+      if (p.status === "Accepted") syncSchoolFromPrograms(x);
+      render();
     };
     return b;
   };
