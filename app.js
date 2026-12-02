@@ -89,6 +89,9 @@ const GROUPS = [
 ];
 const STATUSES = ["Not started", "In progress", "Essays done", "Pending approval", "Waiting for ED", "Submitted", "Accepted", "Waitlisted", "Deferred", "Rejected"];
 const DECISIONS = ["Accepted", "Waitlisted", "Deferred", "Rejected"];
+const PROGRAM_STATUSES = ["Not applied", "Applied", "Accepted", "Waitlisted", "Deferred", "Rejected"];
+// Ontario schools where one application can carry several program choices.
+const MULTI_MAJOR_SCHOOLS = ["UofT", "Waterloo", "McMaster"];
 const OUTCOME_TEXT = { Accepted: "accepted 🎉", Waitlisted: "waitlisted", Deferred: "deferred", Rejected: "rejected" };
 
 function normalize(st) {
@@ -101,6 +104,14 @@ function normalize(st) {
     if (x.coop !== "Yes" && x.coop !== "No") x.coop = "";
     if (x.honours !== "Yes" && x.honours !== "No") x.honours = "";
     if (!Array.isArray(x.essays)) x.essays = [];
+    if (!Array.isArray(x.programs)) x.programs = [];
+    x.programs = x.programs
+      .filter(p => p && typeof p === "object")
+      .map(p => ({
+        id: typeof p.id === "string" && p.id ? p.id : uid(),
+        name: typeof p.name === "string" ? p.name : "",
+        status: PROGRAM_STATUSES.includes(p.status) ? p.status : "Not applied"
+      }));
   });
   if (!Array.isArray(st.open)) st.open = [];
   if (typeof st.deadlinePlan !== "number") st.deadlinePlan = 0;
@@ -511,6 +522,43 @@ function dragHandle(x, wrap) {
   return h;
 }
 
+function hasMultiMajors(x) { return MULTI_MAJOR_SCHOOLS.includes(x.name); }
+
+function programRow(x, p, syncHead) {
+  const row = document.createElement("div");
+  row.className = "program";
+  const name = document.createElement("input");
+  name.type = "text";
+  name.value = p.name;
+  name.placeholder = "Program name";
+  name.setAttribute("aria-label", "Program name for " + x.name);
+  name.oninput = () => { p.name = name.value; syncHead(); save(); };
+  const st = document.createElement("select");
+  st.title = "Program status";
+  st.setAttribute("aria-label", "Status for " + (p.name || "program"));
+  PROGRAM_STATUSES.forEach(o => {
+    const op = document.createElement("option");
+    op.textContent = o;
+    if (o === p.status) op.selected = true;
+    st.appendChild(op);
+  });
+  st.onchange = () => {
+    p.status = st.value;
+    if (p.status === "Accepted") fireConfetti();
+    syncHead();
+    save();
+  };
+  const del = document.createElement("button");
+  del.className = "x";
+  del.textContent = "×";
+  del.title = "Remove program";
+  del.onclick = () => { x.programs = x.programs.filter(y => y.id !== p.id); render(); };
+  row.appendChild(name);
+  row.appendChild(st);
+  row.appendChild(del);
+  return row;
+}
+
 function schoolEl(x) {
   const left = daysLeft(x.deadline);
   const submitted = x.status === "Submitted";
@@ -567,6 +615,15 @@ function schoolEl(x) {
       const tag = document.createElement("span");
       tag.className = "school-tag on";
       tag.textContent = label;
+      tagsSlot.appendChild(tag);
+    });
+    // Accepted program choices get their own badge next to the school name.
+    (x.programs || []).forEach(p => {
+      if (p.status !== "Accepted" || !p.name) return;
+      const tag = document.createElement("span");
+      tag.className = "school-tag accepted-program";
+      tag.textContent = p.name;
+      tag.title = "Accepted: " + p.name;
       tagsSlot.appendChild(tag);
     });
   };
@@ -654,6 +711,38 @@ function schoolEl(x) {
     detailRow.appendChild(lbl);
   });
   body.appendChild(detailRow);
+
+  // These Ontario schools take several program choices on one application, so
+  // each choice can carry its own status (and its own acceptance).
+  if (hasMultiMajors(x)) {
+    const pWrap = document.createElement("div");
+    pWrap.className = "programs";
+    const pTitle = document.createElement("div");
+    pTitle.className = "programs-title";
+    pTitle.textContent = "Program choices";
+    pWrap.appendChild(pTitle);
+    (x.programs || []).forEach(p => pWrap.appendChild(programRow(x, p, syncHead)));
+    const pAdd = document.createElement("div");
+    pAdd.className = "addrow";
+    const pIn = document.createElement("input");
+    pIn.placeholder = "Add program (e.g. Mechanical Engineering)";
+    pIn.setAttribute("aria-label", "Add program to " + x.name);
+    const pBtn = document.createElement("button");
+    pBtn.className = "link";
+    pBtn.textContent = "Add";
+    const addProgram = () => {
+      const v = pIn.value.trim();
+      if (!v) return;
+      (x.programs = x.programs || []).push({ id: uid(), name: v, status: "Not applied" });
+      render();
+    };
+    pBtn.onclick = addProgram;
+    pIn.onkeydown = ev => { if (ev.key === "Enter") addProgram(); };
+    pAdd.appendChild(pIn);
+    pAdd.appendChild(pBtn);
+    pWrap.appendChild(pAdd);
+    body.appendChild(pWrap);
+  }
 
   // Editable deadline, saved and synced like the other fields (render → save →
   // cloud push). deadlineSet keeps the one-time date migration off a date you
@@ -850,8 +939,8 @@ $("fileIn").onchange = () => {
   r.readAsText(f);
 };
 $("csvBtn").onclick = () => {
-  const rows = [["School", "Region", "Deadline", "Status", "Offer received", "Major", "Co-op", "Honours", "Essays total", "Essays done", "Progress %"]];
-  state.schools.forEach(x => rows.push([x.name, x.cat, x.deadline, x.status, x.offerDate || "", x.major || "", x.coop || "", x.honours || "", x.essays.length, x.essays.filter(e => e.done).length, prog(x)]));
+  const rows = [["School", "Region", "Deadline", "Status", "Offer received", "Major", "Programs", "Co-op", "Honours", "Essays total", "Essays done", "Progress %"]];
+  state.schools.forEach(x => rows.push([x.name, x.cat, x.deadline, x.status, x.offerDate || "", x.major || "", (x.programs || []).map(p => p.name + " (" + p.status + ")").join("; "), x.coop || "", x.honours || "", x.essays.length, x.essays.filter(e => e.done).length, prog(x)]));
   const csv = rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -871,7 +960,7 @@ $("dlgSave").onclick = () => {
   const n = $("nName").value.trim();
   if (!n) { alert("Give the school a name"); return; }
   const es = $("nEssays").value.split(",").map(st => st.trim()).filter(Boolean);
-  const added = { id: uid(), name: n, cat: $("nCat").value, deadline: $("nDate").value || "2027-01-01", status: "Not started", offerDate: "", major: "", coop: "", honours: "", essays: es.map(t => ({ id: uid(), title: t, done: false })) };
+  const added = { id: uid(), name: n, cat: $("nCat").value, deadline: $("nDate").value || "2027-01-01", status: "Not started", offerDate: "", major: "", coop: "", honours: "", programs: [], essays: es.map(t => ({ id: uid(), title: t, done: false })) };
   state.schools.push(added);
   forgetRemoved(added.name);
   state.open = [...state.open, added.id];
