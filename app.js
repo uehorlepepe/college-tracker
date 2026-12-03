@@ -108,6 +108,13 @@ function syncSchoolFromPrograms(x) {
   return changed;
 }
 
+// Every accepted major can have its own offer date.
+function acceptedDates(x) {
+  return [...new Set((x.programs || [])
+    .filter(p => p && p.status === "Accepted" && p.offerDate)
+    .map(p => p.offerDate))].sort();
+}
+
 function normalize(st) {
   st.schools.forEach(x => {
     if (x.status === "Submitted ✓") x.status = "Submitted";
@@ -126,7 +133,8 @@ function normalize(st) {
         name: typeof p.name === "string" ? p.name : "",
         status: PROGRAM_STATUSES.includes(p.status) ? p.status : "Not applied",
         coop: p.coop === true || p.coop === "Yes",
-        honours: p.honours === true || p.honours === "Yes"
+        honours: p.honours === true || p.honours === "Yes",
+        offerDate: typeof p.offerDate === "string" ? p.offerDate : ""
       }));
     syncSchoolFromPrograms(x);
   });
@@ -541,9 +549,11 @@ function dragHandle(x, wrap) {
 
 function hasMultiMajors(x) { return MULTI_MAJOR_SCHOOLS.includes(x.name); }
 
-function programRow(x, p, syncHead) {
+function programRow(x, p) {
   const row = document.createElement("div");
   row.className = "program" + (p.status === "Accepted" ? " accepted" : "");
+  const line = document.createElement("div");
+  line.className = "program-line";
   const name = document.createElement("span");
   name.className = "program-name";
   name.textContent = p.name || "Untitled major";
@@ -586,11 +596,29 @@ function programRow(x, p, syncHead) {
     };
     return b;
   };
-  row.appendChild(name);
-  row.appendChild(toggle("coop", "Co-op"));
-  row.appendChild(toggle("honours", "Honours"));
-  row.appendChild(st);
-  row.appendChild(del);
+  line.appendChild(name);
+  line.appendChild(toggle("coop", "Co-op"));
+  line.appendChild(toggle("honours", "Honours"));
+  line.appendChild(st);
+  line.appendChild(del);
+  row.appendChild(line);
+  // Each accepted major keeps its own offer date, so two offers from the
+  // same school can land on different days.
+  if (p.status === "Accepted") {
+    const offer = document.createElement("div");
+    offer.className = "program-offer";
+    const lbl = document.createElement("span");
+    lbl.textContent = "Offer date";
+    const od = document.createElement("input");
+    od.type = "date";
+    od.value = p.offerDate || "";
+    od.title = "Offer date for " + (p.name || "major");
+    od.setAttribute("aria-label", "Offer date for " + (p.name || "major"));
+    od.onchange = () => { p.offerDate = od.value || ""; render(); };
+    offer.appendChild(lbl);
+    offer.appendChild(od);
+    row.appendChild(offer);
+  }
   return row;
 }
 
@@ -611,7 +639,11 @@ function schoolEl(x) {
   head.setAttribute("aria-expanded", isOpen(x) ? "true" : "false");
   const meta = document.createElement("span");
   meta.className = "school-meta" + (!isSubmitted(x) && left < 0 ? " late" : "");
-  meta.textContent = fmt(x.deadline) + " · " + done + "/" + x.essays.length + " · " + (OUTCOME_TEXT[x.status] || (waitingED ? "waiting for ED" : leftText(left, submitted))) + (x.offerDate ? " · offer " + fmt(x.offerDate) : "");
+  const offerDates = acceptedDates(x);
+  const offerText = offerDates.length
+    ? (offerDates.length === 1 ? "offer " + fmt(offerDates[0]) : "offers " + offerDates.map(fmt).join(" & "))
+    : (x.offerDate ? "offer " + fmt(x.offerDate) : "");
+  meta.textContent = fmt(x.deadline) + " · " + done + "/" + x.essays.length + " · " + (OUTCOME_TEXT[x.status] || (waitingED ? "waiting for ED" : leftText(left, submitted))) + (offerText ? " · " + offerText : "");
   head.innerHTML = '<span class="chev">›</span>';
   if (state.sort === "custom") head.appendChild(dragHandle(x, wrap));
   const nm = document.createElement("span");
@@ -754,7 +786,7 @@ function schoolEl(x) {
     pTitle.className = "programs-title";
     pTitle.textContent = "Majors";
     pWrap.appendChild(pTitle);
-    (x.programs || []).forEach(p => pWrap.appendChild(programRow(x, p, syncHead)));
+    (x.programs || []).forEach(p => pWrap.appendChild(programRow(x, p)));
     const pAdd = document.createElement("div");
     pAdd.className = "addrow";
     const pIn = document.createElement("input");
@@ -766,7 +798,7 @@ function schoolEl(x) {
     const addProgram = () => {
       const v = pIn.value.trim();
       if (!v) return;
-      (x.programs = x.programs || []).push({ id: uid(), name: v, status: "Not applied", coop: false, honours: false });
+      (x.programs = x.programs || []).push({ id: uid(), name: v, status: "Not applied", coop: false, honours: false, offerDate: "" });
       render();
     };
     pBtn.onclick = addProgram;
@@ -973,7 +1005,7 @@ $("fileIn").onchange = () => {
 };
 $("csvBtn").onclick = () => {
   const rows = [["School", "Region", "Deadline", "Status", "Offer received", "Major", "Majors", "Co-op", "Honours", "Essays total", "Essays done", "Progress %"]];
-  state.schools.forEach(x => rows.push([x.name, x.cat, x.deadline, x.status, x.offerDate || "", x.major || "", (x.programs || []).map(p => p.name + (p.coop ? " [Co-op]" : "") + (p.honours ? " [Honours]" : "") + " (" + p.status + ")").join("; "), x.coop || "", x.honours || "", x.essays.length, x.essays.filter(e => e.done).length, prog(x)]));
+  state.schools.forEach(x => rows.push([x.name, x.cat, x.deadline, x.status, x.offerDate || "", x.major || "", (x.programs || []).map(p => p.name + (p.coop ? " [Co-op]" : "") + (p.honours ? " [Honours]" : "") + " (" + p.status + (p.offerDate ? ", offer " + p.offerDate : "") + ")").join("; "), x.coop || "", x.honours || "", x.essays.length, x.essays.filter(e => e.done).length, prog(x)]));
   const csv = rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
