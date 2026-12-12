@@ -368,7 +368,7 @@ function leftText(left, submitted) {
 
 function totals() {
   let eT = 0, eD = 0, sD = 0;
-  state.schools.forEach(x => { x.essays.forEach(e => { eT++; if (e.done) eD++; }); if (isSubmitted(x)) sD++; });
+  state.schools.forEach(x => { x.essays.forEach(e => { eT++; if (e.done) eD++; }); if (isSchoolFinished(x)) sD++; });
   eT += 1;
   if (state.ps && state.ps.done) eD += 1;
   return { eT, eD, sD, sT: state.schools.length };
@@ -380,6 +380,9 @@ const schoolsEl = $("schools");
 // Waiting for ED counts as "handled" for progress (bar/counter/hide-submitted),
 // even though the row still warns that the application itself isn't in yet.
 function isSubmitted(x) { return x.status === "Submitted" || x.status === "Waiting for ED" || DECISIONS.includes(x.status); }
+// Pending approval means the university application is finished for purposes
+// of the Schools progress bar, without pretending it has been submitted yet.
+function isSchoolFinished(x) { return isSubmitted(x) || x.status === "Pending approval"; }
 function prog(x) { return x.essays.length ? Math.round(x.essays.filter(e => e.done).length / x.essays.length * 100) : (isSubmitted(x) ? 100 : 0); }
 function autoStatus(x) {
   if (isSubmitted(x) || x.status === "Pending approval") return;
