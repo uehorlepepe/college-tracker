@@ -666,6 +666,18 @@ function schoolEl(x) {
     warn.title = "Waiting for ED — the application has not been submitted";
     head.appendChild(warn);
   }
+  const award = document.createElement("span");
+  award.className = "school-major accepted-major";
+  const updateAward = () => {
+    award.hidden = !x.scholarship;
+    award.textContent = award.title = x.scholarship ? "Scholarship · " + x.scholarship : "";
+    award.style.display = x.scholarship ? "block" : "none";
+    award.style.overflowWrap = "anywhere";
+    award.style.whiteSpace = "normal";
+    head.style.flexWrap = x.scholarship ? "wrap" : "";
+  };
+  updateAward();
+  head.appendChild(award);
   head.appendChild(meta);
   // Keeps the collapsed row in step with edits made in the panel, without a
   // full re-render (which would steal focus mid-typing).
@@ -853,6 +865,33 @@ function schoolEl(x) {
   offerRow.appendChild(offerClear);
   body.appendChild(offerRow);
 
+  const scholarshipRow = document.createElement("div");
+  scholarshipRow.className = "offerrow";
+  const label = document.createElement("label");
+  label.textContent = "Scholarship";
+  label.htmlFor = "scholarship-" + x.id;
+  const amount = document.createElement("input");
+  amount.id = label.htmlFor;
+  amount.placeholder = "e.g. USD $5,000/year";
+  amount.maxLength = 48;
+  amount.style.minWidth = "0";
+  amount.value = x.scholarship || "";
+  amount.oninput = () => {
+    x.scholarship = amount.value.trim();
+    updateAward();
+    save();
+  };
+  const clearAward = document.createElement("button");
+  clearAward.className = "link";
+  clearAward.textContent = "Clear";
+  clearAward.title = "Clear scholarship";
+  clearAward.onclick = () => {
+    amount.value = "";
+    amount.oninput();
+  };
+  scholarshipRow.append(label, amount, clearAward);
+  body.appendChild(scholarshipRow);
+
   const foot = document.createElement("div");
   foot.className = "school-foot";
   const st = document.createElement("select");
@@ -1007,8 +1046,8 @@ $("fileIn").onchange = () => {
   r.readAsText(f);
 };
 $("csvBtn").onclick = () => {
-  const rows = [["School", "Region", "Deadline", "Status", "Offer received", "Major", "Majors", "Co-op", "Honours", "Essays total", "Essays done", "Progress %"]];
-  state.schools.forEach(x => rows.push([x.name, x.cat, x.deadline, x.status, x.offerDate || "", x.major || "", (x.programs || []).map(p => p.name + (p.coop ? " [Co-op]" : "") + (p.honours ? " [Honours]" : "") + " (" + p.status + (p.offerDate ? ", offer " + p.offerDate : "") + ")").join("; "), x.coop || "", x.honours || "", x.essays.length, x.essays.filter(e => e.done).length, prog(x)]));
+  const rows = [["School", "Region", "Deadline", "Status", "Offer received", "Scholarship", "Major", "Majors", "Co-op", "Honours", "Essays total", "Essays done", "Progress %"]];
+  state.schools.forEach(x => rows.push([x.name, x.cat, x.deadline, x.status, x.offerDate || "", x.scholarship || "", x.major || "", (x.programs || []).map(p => p.name + (p.coop ? " [Co-op]" : "") + (p.honours ? " [Honours]" : "") + " (" + p.status + (p.offerDate ? ", offer " + p.offerDate : "") + ")").join("; "), x.coop || "", x.honours || "", x.essays.length, x.essays.filter(e => e.done).length, prog(x)]));
   const csv = rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
